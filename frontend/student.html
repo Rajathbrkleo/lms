@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Student Dashboard</title>
+  <style>
+    body {
+      font-family: Arial;
+      background: #f4f6f8;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 10px; }
+    button {
+      padding: 6px 12px;
+      margin-top: 5px;
+      cursor: pointer;
+    }
+    .card {
+      background: white;
+      padding: 15px;
+      margin-bottom: 10px;
+      border-radius: 6px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.1);
+    }
+    .logout {
+      float: right;
+      background: red;
+      color: white;
+      border: none;
+    }
+    .course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 30px;
+}
+
+.course-tile {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.course-tile h3 {
+  margin: 0 0 8px 0;
+}
+
+.course-tile p {
+  font-size: 14px;
+  color: #555;
+}
+
+.course-tile button {
+  margin-top: 10px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.progress-container {
+  width: 100%;
+  background: #ddd;
+  border-radius: 6px;
+  height: 14px;
+  margin: 8px 0;
+}
+
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: #4caf50;
+  border-radius: 6px;
+}
+
+
+  </style>
+</head>
+<body>
+
+<button class="logout" onclick="logout()">Logout</button>
+<h1>🎓 Student Dashboard</h1>
+
+<h2>📚 Available Courses</h2>
+<div id="availableCourses" class="course-grid"></div>
+
+<h2>✅ My Courses</h2>
+<div id="myCourses" class="course-grid"></div>
+
+<h2>📖 Course Contents</h2>
+<div id="contents"></div>
+
+
+
+<script>
+const API = "http://127.0.0.1:8000";
+const token = localStorage.getItem("access");
+
+if (!token) {
+  window.location.href = "login.html";
+}
+
+function headers() {
+  return {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer " + token
+  };
+}
+
+
+// Enroll course
+async function enroll(courseId) {
+  await fetch(API + "/api/enroll/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + token
+    },
+    body: JSON.stringify({ course: courseId })
+  });
+
+  alert("Enrollment requested");
+}
+
+
+
+
+// Load my courses
+
+
+
+let enrolledCourseIds = new Set();
+
+async function loadMyCourses() {
+  const res = await fetch(API + "/api/my-courses/", {
+    headers: headers()
+  });
+  const data = await res.json();
+
+  enrolledCourseIds.clear();
+  data.forEach(c => enrolledCourseIds.add(c.course_id));
+
+  const container = document.getElementById("myCourses");
+  container.innerHTML = "";
+
+  data.forEach(course => {
+    const div = document.createElement("div");
+    div.className = "course-tile";
+
+    div.innerHTML = `
+      <div>
+        <h3>${course.course_title}</h3>
+        <p>${course.course_description}</p>
+
+
+
+      </div>
+
+      <div>
+        <button onclick="loadContents(${course.course_id})">
+          📖 View Contents
+        </button>
+      </div>
+    `;
+
+    container.appendChild(div);
+
+  });
+}
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "login.html";
+}
+
+// Load data
+
+
+async function loadAvailableCourses() {
+  const res = await fetch(API + "/api/courses/", {
+    headers: headers()
+  });
+  const data = await res.json();
+
+  const container = document.getElementById("availableCourses");
+  container.innerHTML = "";
+
+  data.forEach(course => {
+    const div = document.createElement("div");
+    div.className = "course-tile";
+
+    const alreadyEnrolled = enrolledCourseIds.has(course.id);
+
+    div.innerHTML = `
+      <div>
+        <h3>${course.title}</h3>
+        <p>${course.description}</p>
+      </div>
+
+      ${
+        alreadyEnrolled
+          ? `<span style="color: green; font-weight: bold;">
+               ✔ Enrolled
+             </span>`
+          : `<button onclick="enroll(${course.id})">
+               ➕ Enroll
+             </button>`
+      }
+    `;
+
+    container.appendChild(div);
+  });
+}
+
+
+
+
+async function loadContents(courseId) {
+
+
+  const res = await fetch(
+    API + `/api/student/course/${courseId}/contents/`,
+    { headers: headers() }
+  );
+
+  const data = await res.json();
+  const container = document.getElementById("contents");
+  container.innerHTML = "";
+
+  if (data.length === 0) {
+    container.innerHTML = "<p>No contents added yet</p>";
+    return;
+  }
+ 
+
+
+  data.forEach(c => {
+    const div = document.createElement("div");
+    div.className = "card";
+
+    // TEXT
+    if (c.type === "text") {
+      div.innerHTML = `
+        <h4>📝 ${c.title}</h4>
+        <div>${c.text}</div>
+      `;
+    }
+
+    // VIDEO
+if (c.type === "video") {
+  // Uploaded video file
+  if (c.file) {
+    div.innerHTML = `
+      <h4>🎥 ${c.title}</h4>
+      <video width="100%" controls>
+        <source src="${API}${c.file}" type="video/mp4">
+        Your browser does not support the video tag.
+      </video>
+    `;
+  }
+
+  // YouTube embed
+  else if (c.video_url) {
+    const embedUrl = getEmbedUrl(c.video_url);
+
+    if (embedUrl) {
+      div.innerHTML = `
+        <h4>🎥 ${c.title}</h4>
+        <iframe
+          src="${embedUrl}"
+          width="100%"
+          height="360"
+          frameborder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen
+          referrerpolicy="strict-origin-when-cross-origin">
+        </iframe>
+        <p>
+          <a href="${c.video_url}" target="_blank">
+            Watch on YouTube
+          </a>
+        </p>
+      `;
+    }
+  }
+}
+
+
+
+
+
+
+    // FILE
+    if (c.type === "file") {
+      div.innerHTML = `
+        <h4>📄 ${c.title}</h4>
+        <a href="${API}${c.file}" download>
+          Download File
+        </a>
+      `;
+    }
+
+    // QUIZ (VIEW ONLY)
+
+// QUIZ
+if (c.type === "quiz" && c.quiz && c.quiz.questions) {
+
+  // store quiz data globally for retake
+  window.currentQuiz = c;
+
+  div.innerHTML = `
+    <h4>❓ ${c.title}</h4>
+
+    ${c.quiz.questions.map((q, index) => `
+      <div style="margin-bottom:12px">
+        <b>Q${index + 1}. ${q.question}</b><br/>
+        ${q.options.map((opt, i) => `
+          <label>
+            <input type="radio"
+                   name="q-${c.id}-${index}"
+                   value="${i}">
+            ${opt}
+          </label><br/>
+        `).join("")}
+      </div>
+    `).join("")}
+
+    <button onclick="submitQuiz(${c.id})">
+      📝 Submit Quiz
+    </button>
+  `;
+}
+
+
+
+
+
+    container.appendChild(div);
+  });
+}
+
+function getEmbedUrl(url) {
+  let videoId = null;
+
+  try {
+    // youtu.be/VIDEO_ID
+    if (url.includes("youtu.be")) {
+      videoId = url.split("youtu.be/")[1].split("?")[0];
+    }
+
+    // youtube.com/watch?v=VIDEO_ID
+    if (url.includes("youtube.com")) {
+      const params = new URL(url).searchParams;
+      videoId = params.get("v");
+    }
+  } catch (e) {
+    console.error("Invalid YouTube URL");
+  }
+
+  if (!videoId) return null;
+
+  const origin = window.location.origin;
+
+  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&origin=${origin}`;
+}
+
+
+
+(async function initStudentDashboard() {
+  await loadMyCourses();      // sets enrolledCourseIds
+  await loadAvailableCourses();
+})();
+
+
+async function submitQuiz(contentId) {
+  const answers = {};
+
+  document
+    .querySelectorAll(`[name^="q-${contentId}-"]`)
+    .forEach(input => {
+      if (input.checked) {
+        const [, , qIndex] = input.name.split("-");
+        answers[qIndex] = parseInt(input.value);
+      }
+    });
+
+  const res = await fetch(
+    API + `/api/quiz/${contentId}/attempt/`,
+    {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ answers })
+    }
+  );
+
+  const data = await res.json();
+
+  const container = document.getElementById("contents");
+  container.innerHTML = `
+    <h3>🧪 Quiz Result</h3>
+    <p><b>Score:</b> ${data.score}/${data.total}</p>
+  `;
+
+  data.details.forEach((q, i) => {
+    let html = `<div class="card">
+      <b>Q${i + 1}. ${q.question}</b><br/><br/>`;
+
+    q.options.forEach((opt, idx) => {
+      let color = "";
+
+      if (idx === q.correct_index) color = "green";
+      if (idx === q.selected_index && !q.is_correct) color = "red";
+
+      html += `
+        <div style="color:${color}">
+          ${idx === q.selected_index ? "👉 " : ""}
+          ${opt}
+        </div>
+      `;
+    });
+
+    html += `
+      <p>${q.is_correct ? "✅ Correct" : "❌ Wrong"}</p>
+    </div>`;
+
+    container.innerHTML += html;
+  });
+
+  // 🔁 RETAKE BUTTON
+  container.innerHTML += `
+    <button style="margin-top:20px"
+            onclick="retakeQuiz()">
+      🔁 Retake Quiz
+    </button>
+  `;
+}
+
+function retakeQuiz() {
+  if (!window.currentQuiz) {
+    alert("Quiz data not available");
+    return;
+  }
+
+  const container = document.getElementById("contents");
+  const c = window.currentQuiz;
+
+  container.innerHTML = `
+    <h4>❓ ${c.title}</h4>
+
+    ${c.quiz.questions.map((q, index) => `
+      <div style="margin-bottom:12px">
+        <b>Q${index + 1}. ${q.question}</b><br/>
+        ${q.options.map((opt, i) => `
+          <label>
+            <input type="radio"
+                   name="q-${c.id}-${index}"
+                   value="${i}">
+            ${opt}
+          </label><br/>
+        `).join("")}
+      </div>
+    `).join("")}
+
+    <button onclick="submitQuiz(${c.id})">
+      📝 Submit Quiz
+    </button>
+  `;
+}
+
+
+
+
+</script>
+
+</body>
+</html>
+

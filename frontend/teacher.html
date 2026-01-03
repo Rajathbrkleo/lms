@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Teacher Dashboard</title>
+  <style>
+    body {
+      font-family: Arial;
+      background: #f4f6f8;
+      padding: 20px;
+    }
+    h1, h2 {
+      margin-bottom: 10px;
+    }
+    .card {
+      background: white;
+      padding: 15px;
+      margin-bottom: 15px;
+      border-radius: 6px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.1);
+    }
+    input, textarea, select, button {
+      width: 100%;
+      padding: 8px;
+      margin-top: 6px;
+    }
+    button {
+      cursor: pointer;
+    }
+    .logout {
+      float: right;
+      background: red;
+      color: white;
+      border: none;
+      padding: 6px 10px;
+    }
+    .approve {
+      background: green;
+      color: white;
+      border: none;
+    }
+    .section {
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+
+<button class="logout" onclick="logout()">Logout</button>
+<h1>👩‍🏫 Teacher Dashboard</h1>
+
+<!-- CREATE COURSE -->
+<div class="section">
+  <h2>➕ Create Course</h2>
+  <div class="card">
+    <input id="course-title" placeholder="Course Title">
+    <textarea id="course-description" placeholder="Course Description"></textarea>
+    <button onclick="createCourse()">Create Course</button>
+  </div>
+</div>
+
+<!-- COURSE LIST + CONTENT BUILDER -->
+<div class="section">
+  <h2>📚 My Courses</h2>
+  <div id="courses"></div>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+const token = localStorage.getItem("access");
+
+if (!token) {
+  window.location.href = "login.html";
+}
+
+function headers() {
+  return {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer " + token
+  };
+}
+
+/* ======================
+   CREATE COURSE
+====================== */
+async function createCourse() {
+  const title = document.getElementById("course-title").value;
+  const description = document.getElementById("course-description").value;
+
+  await fetch(API + "/api/teacher/courses/", {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ title, description })
+  });
+
+  document.getElementById("course-title").value = "";
+  document.getElementById("course-description").value = "";
+  loadCourses();
+}
+
+/* ======================
+   LOAD COURSES
+====================== */
+async function loadCourses() {
+  const res = await fetch(API + "/api/teacher/courses/", {
+    headers: headers()
+  });
+  const data = await res.json();
+
+  const container = document.getElementById("courses");
+  container.innerHTML = "";
+
+  if (data.length === 0) {
+    container.innerHTML = "<p>No courses created yet.</p>";
+    return;
+  }
+
+  data.forEach(course => {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `
+      <h3>${course.title}</h3>
+      <p>${course.description}</p>
+
+      <h4>Add Content</h4>
+      <select id="type-${course.id}">
+        <option value="text">Text</option>
+        <option value="video">Video</option>
+        <option value="quiz">Quiz</option>
+      </select>
+
+      <input id="content-title-${course.id}" placeholder="Content Title">
+      <textarea id="content-data-${course.id}" placeholder="Text content OR Quiz JSON"></textarea>
+      <input id="video-url-${course.id}" placeholder="Video URL (for video type)">
+
+      <button onclick="addContent(${course.id})">Add Content</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+/* ======================
+   ADD CONTENT
+====================== */
+async function addContent(courseId) {
+  const type = document.getElementById(`type-${courseId}`).value;
+  const title = document.getElementById(`content-title-${courseId}`).value;
+  const data = document.getElementById(`content-data-${courseId}`).value;
+  const videoUrl = document.getElementById(`video-url-${courseId}`).value;
+
+  const payload = {
+    content_type: type,
+    title: title
+  };
+
+  if (type === "text") payload.text = data;
+  if (type === "video") payload.video_url = videoUrl;
+  if (type === "quiz") {
+    try {
+      payload.quiz_data = JSON.parse(data);
+    } catch {
+      alert("Invalid quiz JSON");
+      return;
+    }
+  }
+
+  await fetch(API + `/api/teacher/course/${courseId}/content/`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(payload)
+  });
+
+  alert("Content added successfully");
+}
+
+/* ======================
+   LOGOUT
+====================== */
+function logout() {
+  localStorage.clear();
+  window.location.href = "login.html";
+}
+
+/* INIT */
+loadCourses();
+</script>
+
+</body>
+</html>
